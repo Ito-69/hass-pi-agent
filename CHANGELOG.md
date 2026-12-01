@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.0](https://github.com/Ito-69/hass-pi-agent/compare/v0.13.0...v0.14.0) (2026-12-01)
+
+
+### Features
+
+* **addon:** bump pi to 1.7.0 ([4517ab5](https://github.com/Ito-69/hass-pi-agent/commit/4517ab50043514bbdb05243860b4247891905299))
+* **addon:** bump pi to 1.7.0 ([cbb7173](https://github.com/Ito-69/hass-pi-agent/commit/cbb71738c4d917966cfd4ca4a6cbfa79d29d0ba4))
+
 ## [0.13.0](https://github.com/Ito-69/hass-pi-agent/compare/v0.12.1...v0.13.0) (2026-11-10)
 
 
