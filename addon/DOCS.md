@@ -65,7 +65,7 @@ The Ollama server must accept connections from the network. Start it with `OLLAM
 
 ### Safety: write-guard and backups
 
-**Write-guard** (`write_guard`, default `strict`) stops the agent's built-in file tools (`write`, `edit` and obvious `bash` writes such as `>`, `rm`, `sed -i`, `cp`, `mv`) from changing files under `/homeassistant` other than `configuration.yaml` and the files it `!include`s. This protects `.storage`, `secrets.yaml` and similar files from accidental edits. Changes made through the Home Assistant tools (`ha_*`) are not affected.
+**Write-guard** (`write_guard`, default `strict`) stops the agent's built-in file tools (`write`, `edit` and obvious `bash` writes such as `>`, `rm`, `sed -i`, `cp`, `mv`) from changing files under `/homeassistant` other than `configuration.yaml` and the files it `!include`s. Scripts are checked too: Python or Node code run through `bash` (`python3 << EOF`) or through code-running tools such as `ctx_execute` is blocked when it writes files and names a protected path. This protects `.storage`, `secrets.yaml` and similar files from accidental edits. Changes made through the Home Assistant tools (`ha_*`) are not affected.
 
 - `strict`: blocks the write and tells the agent why
 - `warn`: only logs what would have been blocked

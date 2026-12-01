@@ -134,7 +134,17 @@ export function isWriteAllowed(absPath: string): boolean {
 // ── bash heuristics (obvious write patterns only) ───────────────
 const SEG_SPLIT = /[;|]|&&|\|\||\n/;
 
+/** Remove heredoc bodies and quoted strings so code inside them (python's
+ *  `if n > 0:`) isn't mistaken for shell redirects. Scripts are checked
+ *  separately by checkScriptCode(). */
+export function stripShellNoise(command: string): string {
+  let out = command.replace(/<<-?\s*(["']?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2\s*(?=\n|$)/g, "<<HEREDOC");
+  out = out.replace(/'[^']*'/g, "''").replace(/"(?:[^"\\]|\\.)*"/g, (m) => (/\$\(|`/.test(m) ? m : '""'));
+  return out;
+}
+
 export function extractBashWriteTargets(command: string): string[] {
+  command = stripShellNoise(command);
   const targets: string[] = [];
   const push = (t?: string) => {
     if (!t) return;
@@ -177,6 +187,41 @@ export function checkBashCommand(command: string, cwd?: string): { allowed: bool
   return { allowed: blocked.length === 0, blocked };
 }
 
+// ── script heuristics (code run by tools such as context-mode's ctx_execute) ──
+// Not a sandbox: we flag scripts that BOTH contain a file-write primitive AND
+// mention a path under the config dir that is outside the allowed set.
+const SCRIPT_WRITE_RE = new RegExp([
+  String.raw`\bopen\([^)]*,\s*(?:mode\s*=\s*)?["'][^"']*[wax+]`,   // python open(..., "w")
+  String.raw`\.write_(?:text|bytes)\(`,
+  String.raw`\bos\.(?:remove|unlink|rename|replace|rmdir|removedirs|makedirs|mkdir|truncate)\(`,
+  String.raw`\bshutil\.\w+\(`,
+  String.raw`\.(?:unlink|touch|rmdir)\(\s*\)`,                      // pathlib.Path(...).unlink()
+  String.raw`\b(?:writeFile|appendFile|rm|rmdir|unlink|rename|mkdir|copyFile|cp|truncate)(?:Sync)?\(`,
+  String.raw`\bcreateWriteStream\(`,
+  String.raw`\bFile\.(?:write|open)\(`,
+].join("|"));
+
+export function extractScriptPaths(code: string): string[] {
+  const root = resolve(HA_CONFIG_PATH);
+  const out = new Set<string>();
+  for (const m of code.matchAll(/["'`]([^"'`\n]{1,300})["'`]/g)) {
+    let p = m[1].trim();
+    if (p.startsWith("/config/") || p === "/config") p = root + p.slice("/config".length);
+    else if (/^\.storage(\/|$)/.test(p)) p = join(root, p);
+    if (!isAbsolute(p)) continue;
+    const abs = resolve(p);
+    if (abs !== root && isUnder(abs, root)) out.add(abs);
+  }
+  return [...out];
+}
+
+export function checkScriptCode(code: string): { allowed: boolean; blocked: string[] } {
+  if (!code || !SCRIPT_WRITE_RE.test(code)) return { allowed: true, blocked: [] };
+  const set = buildAllowSet();
+  const blocked = extractScriptPaths(code).filter((p) => !isPathAllowed(p, set));
+  return { allowed: blocked.length === 0, blocked };
+}
+
 export function blockReason(target: string): string {
   const glob = suggestGlob(target);
   return (
@@ -186,6 +231,7 @@ export function blockReason(target: string): string {
     `for scratch files use /tmp. If this write is really needed, stop and tell the user ` +
     `that the write-guard blocked it, and that they can allow it by typing ` +
     `\`/write-allow ${glob}\` in the terminal (or by adding "${glob}" to the add-on ` +
-    `option write_guard_allow), then ask you to retry.`
+    `option write_guard_allow), then ask you to retry. If a script only READS this path, ` +
+    `run the read and any file writes as separate steps.`
   );
 }
