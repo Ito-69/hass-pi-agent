@@ -98,7 +98,7 @@ The assistant can change your Home Assistant setup, so it has a few safety nets.
 
 ### Which folders the assistant can write to
 
-The assistant's own file tools (writing and editing files, and shell commands such as `>`, `rm`, `sed -i`, `cp`, `mv`) are limited by the **write-guard**:
+The assistant's own file tools (writing and editing files, shell commands such as `>`, `rm`, `sed -i`, `cp`, `mv`, and Python or Node scripts that write files, including those run through code tools like `ctx_execute`) are limited by the **write-guard**:
 
 | Location | Can the assistant write? |
 |---|---|

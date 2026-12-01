@@ -7,12 +7,44 @@
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import {
-  getMode, isWriteAllowed, resolveWritePath, checkBashCommand, blockReason,
+  getMode, isWriteAllowed, resolveWritePath, checkBashCommand, checkScriptCode, blockReason,
   readUserAllow, writeUserAllow, USER_ALLOW_FILE,
 } from "./write-guard.js";
 
 const BASH_DEFAULT_TIMEOUT_S = 60;
 const BASH_MAX_TIMEOUT_S = 600;
+
+const SHELL_LANGS = new Set(["bash", "sh", "shell", "zsh"]);
+
+/** Inspect generic `command` / `commands[]` / `code` inputs; return the first blocked path. */
+export function checkCodeTool(input: unknown, cwd: string): string | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const inp = input as { command?: unknown; commands?: unknown; code?: unknown; language?: unknown };
+  const shell: string[] = [];
+  if (typeof inp.command === "string") shell.push(inp.command);
+  if (Array.isArray(inp.commands)) {
+    for (const c of inp.commands) {
+      if (typeof c === "string") shell.push(c);
+      else if (c && typeof (c as { command?: unknown }).command === "string") shell.push((c as { command: string }).command);
+    }
+  }
+  for (const cmd of shell) {
+    const res = checkBashCommand(cmd, cwd);
+    if (!res.allowed) return res.blocked[0];
+    const sres = checkScriptCode(cmd); // e.g. python3 -c '...' inside a command
+    if (!sres.allowed) return sres.blocked[0];
+  }
+  if (typeof inp.code === "string") {
+    const lang = typeof inp.language === "string" ? inp.language.toLowerCase() : "";
+    if (SHELL_LANGS.has(lang)) {
+      const res = checkBashCommand(inp.code, cwd);
+      if (!res.allowed) return res.blocked[0];
+    }
+    const res = checkScriptCode(inp.code);
+    if (!res.allowed) return res.blocked[0];
+  }
+  return undefined;
+}
 
 export function registerToolGuards(pi: ExtensionAPI): void {
   pi.on("tool_call", async (event, ctx) => {
@@ -37,8 +69,11 @@ export function registerToolGuards(pi: ExtensionAPI): void {
         if (!isWriteAllowed(abs)) target = abs;
       }
     } else if (event.toolName === "bash") {
-      const res = checkBashCommand((event.input as { command?: string }).command || "", cwd);
-      if (!res.allowed) target = res.blocked[0];
+      target = checkCodeTool(event.input, cwd); // shell patterns + embedded scripts (python3 << EOF)
+    } else if (!event.toolName.startsWith("ha_")) {
+      // Other code-running tools (e.g. context-mode's ctx_execute,
+      // ctx_execute_file, ctx_batch_execute) bypass write/edit/bash.
+      target = checkCodeTool(event.input, cwd);
     }
 
     if (!target) return;
