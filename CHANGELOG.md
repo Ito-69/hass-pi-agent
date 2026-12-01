@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/Ito-69/hass-pi-agent/compare/v0.14.0...v0.14.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* **write-guard:** also guard scripts and code-running tools ([23664dc](https://github.com/Ito-69/hass-pi-agent/commit/23664dc3ff755f9f03e5caf969ee507410f97dd2))
+
 ## [0.14.0](https://github.com/Ito-69/hass-pi-agent/compare/v0.13.0...v0.14.0) (2026-12-01)
 
 
